@@ -27,3 +27,6 @@
 *.idb
 *.pdb
 
+## Project specific
+data/
+src/unicode-data.sml
