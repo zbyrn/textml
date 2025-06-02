@@ -6,5 +6,8 @@ is
   wcwidth.sig
   wcwidth.sml
 
+  unicode-data.sig
+  unicode-data.sml
+
   grapheme.sig
   grapheme.sml
