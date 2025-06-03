@@ -1,7 +1,7 @@
 (* grapheme.sig
  * Author: Byron Zhong
  *
- * A grapheme, the smallest unit in writing.
+ * A grapheme, a.k.a a user-perceived character.
  *)
 
 signature GRAPHEME = sig
