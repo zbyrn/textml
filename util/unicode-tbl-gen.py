@@ -365,7 +365,7 @@ def grapheme_cluster(version: str) -> MLTable:
     comment = f"{url} (Unicode version: {version}, {date})"
     sources = ['GraphemeBreakProperty.txt', 'emoji-data.txt']
 
-    return MLTable("kindTbl", sources, comment, ml_entries)
+    return MLTable("graphemeTbl", sources, comment, ml_entries)
 
 def indic_conjunct_break(version: str) -> MLTable:
     date = None
@@ -417,7 +417,7 @@ def emit_source(f: IO, version: UnicodeVersion, tables: list[MLTable]):
     = CR | LF | Control | Extend | ZWJ | RegionalIndicator | Prepend
     | SpacingMark | ExtendedPictographic | L | V | T | LV | LVT | Other""")
     fprint()
-    fprint(r"  datatype indic = InCBExtend | InCBConsonant | InCBLinker")
+    fprint(r"  datatype indic = InCBExtend | InCBConsonant | InCBLinker | InCBOther")
     fprint()
     fprint(r"  datatype width = A | F | H | N | Na | W")
     fprint()
