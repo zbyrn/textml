@@ -6,13 +6,14 @@ Update the Unicode tables for wcwidth.
 import datetime
 import functools
 import http.client
+import itertools
+import logging
 import os
 import re
-import sys
-import urllib.parse
-import logging
-import unicodedata
 import string
+import sys
+import unicodedata
+import urllib.parse
 from pathlib import Path
 from dataclasses import field, fields, dataclass
 from typing import Iterable, Iterator, IO, Self
@@ -36,6 +37,8 @@ URL_DERIVED_CATEGORY = 'https://www.unicode.org/Public/{version}/ucd/extracted/D
 URL_GRAPHEME_BREAK = 'https://www.unicode.org/Public/{version}/ucd/auxiliary/GraphemeBreakProperty.txt'
 URL_EMOJI_CATEGORY = 'https://unicode.org/Public/{version}/ucd/emoji/emoji-variation-sequences.txt'
 URL_EMOJI_ZWJ      = 'https://unicode.org/Public/emoji/{version}/emoji-zwj-sequences.txt'
+URL_DERIVED_CORE   = 'https://www.unicode.org/Public/{version}/ucd/DerivedCoreProperties.txt'
+URL_EMOJI_DATA     = 'https://www.unicode.org/Public/{version}/ucd/emoji/emoji-data.txt'
 
 LOGGER = logging.getLogger(os.path.basename(__file__))
 def info(msg, *arg, **kwargs):
@@ -154,7 +157,7 @@ class MLTableEntry:
         assert entry.name_range is not None
         code_range = entry.code_range
         name_range = entry.name_range
-        property   = entry.properties[0].strip()
+        property   = ''.join(prop.strip() for prop in entry.properties)
 
         return cls(code_range, name_range, property)
 
@@ -164,10 +167,36 @@ class MLTableEntry:
 
         return self.code_range[1] < other.code_range[0]
 
+    @classmethod
+    def verify(cls, entries: Iterable[Self]):
+        for e1, e2 in itertools.pairwise(entries):
+            assert e1 < e2, f"{e1} {e2}"
+
+    @classmethod
+    def fuse(cls, entries: list[Self]) -> list[Self]:
+        def upd(curr, new_end, new_name):
+            code_range = (curr.code_range[0], new_end)
+            name_range = (curr.name_range[0], new_name)
+            return cls(code_range, name_range, curr.property)
+
+        if len(entries) == 0:
+            return []
+        fused = []
+        curr = entries[0]
+        for next in entries[1:]:
+            if next.property == curr.property and \
+                next.code_range[0] == curr.code_range[1] + 1:
+                curr = upd(curr, next.code_range[1], next.name_range[1])
+            else:
+                fused.append(curr)
+                curr = next
+        fused.append(curr)
+        return fused
+
 @dataclass
 class MLTable:
     name: str
-    unicode_source: str
+    unicode_sources: list[str]
     comments: str
     entries: list[MLTableEntry]
 
@@ -256,14 +285,15 @@ def fetch_versions() -> list[UnicodeVersion]:
     debug(f'available versions: {versions}')
     return versions
 
-COMMENT_RE = re.compile(r'^(\S+)(?:\s+(\[\d+\]))?\s+(.*)$')
-def parse_comment(s) -> tuple[str, str] | None:
+COMMENT_RE = re.compile(r'^(\S+)(?:\s+(\[\d+\]))?(?:\s+(\(.*\)))?\s+(.*)$')
+def parse_comment(s) -> str | None:
     """ parse the strings that look like the following
         Lo   [6] SOYOMBO SIGN JIHVAMULIYA..SOYOMBO CLUSTER-INITIAL LETTER SA
     """
 
     if m := COMMENT_RE.match(s):
-        return (m.group(1), m.group(3))
+        groups = m.groups()
+        return groups[-1]
     else:
         return None
 
@@ -280,17 +310,17 @@ def parse_unicode_table(file: Iterable[str]) -> Iterator[UnicodeTableEntry]:
             yield UnicodeTableEntry(None, None, tuple(properties), comment)
             continue
 
-        cmt_contents = parse_comment(comment.strip())
+        names = parse_comment(comment.strip())
         if '..' in code_points:
             start, end = code_points.split('..')
-            if cmt_contents:
-                name_start, name_end = cmt_contents[1].split('..')
+            if names:
+                name_start, name_end = names.split('..')
             else:
                 name_start, name_end = ("(nil)", "(nil)")
         else:
             start = end = code_points
-            if cmt_contents:
-                name_start = name_end = cmt_contents[1]
+            if names:
+                name_start = name_end = names
             else:
                 name_start = name_end = "(nil)"
 
@@ -299,14 +329,52 @@ def parse_unicode_table(file: Iterable[str]) -> Iterator[UnicodeTableEntry]:
         yield UnicodeTableEntry(code_range, name_range, tuple(properties), comment)
 
 def grapheme_cluster(version: str) -> MLTable:
+    date = None
+    ml_entries: list[MLTableEntry] = []
+
     url = URL_GRAPHEME_BREAK.format(version=version)
     filepath = in_datapath('GraphemeBreakProperty.txt')
     fetchurl(url, filepath)
-
-    date = None
-
     with open(filepath, encoding='utf-8') as f:
-        ml_entries : list[MLTableEntry] = []
+        for entry in parse_unicode_table(f):
+            if entry.iscomment():
+                if "Date" in entry.comment and date is None:
+                    date = entry.comment.strip()
+                    debug(f"Date assigned {date}")
+                continue
+            debug(f"Adding {entry}")
+            ml_entries.append(MLTableEntry.from_unicode(entry))
+
+    # There are two more files I need to retrieve :(
+    url = URL_EMOJI_DATA.format(version=version)
+    filepath = in_datapath('emoji-data.txt')
+    fetchurl(url, filepath)
+    with open(filepath, encoding='utf-8') as f:
+        for entry in parse_unicode_table(f):
+            if entry.iscomment():
+                continue
+            if entry.properties[0] == 'Extended_Pictographic':
+                debug(f"Adding {entry}")
+                ml_entries.append(MLTableEntry.from_unicode(entry))
+
+    ml_entries.sort()
+    MLTableEntry.verify(ml_entries)
+    ml_entries = MLTableEntry.fuse(ml_entries)
+    MLTableEntry.verify(ml_entries)
+
+    comment = f"{url} (Unicode version: {version}, {date})"
+    sources = ['GraphemeBreakProperty.txt', 'emoji-data.txt']
+
+    return MLTable("kindTbl", sources, comment, ml_entries)
+
+def indic_conjunct_break(version: str) -> MLTable:
+    date = None
+    ml_entries: list[MLTableEntry] = []
+
+    url = URL_DERIVED_CORE.format(version=version)
+    filepath = in_datapath('DerviedCodeProperties.txt')
+    fetchurl(url, filepath)
+    with open(filepath, encoding='utf-8') as f:
         for entry in parse_unicode_table(f):
             debug(f"Reading {entry}")
             if entry.iscomment():
@@ -314,16 +382,22 @@ def grapheme_cluster(version: str) -> MLTable:
                     date = entry.comment.strip()
                     debug(f"Date assigned {date}")
                 continue
-            ml_entries.append(MLTableEntry.from_unicode(entry))
+            if entry.properties[0] == 'InCB' and \
+                entry.properties[1] in ['Linker', 'Consonant', 'Extend']:
+                ml_entries.append(MLTableEntry.from_unicode(entry))
 
     ml_entries.sort()
+    MLTableEntry.verify(ml_entries)
+    ml_entries = MLTableEntry.fuse(ml_entries)
+    MLTableEntry.verify(ml_entries)
 
     comment = f"{url} (Unicode version: {version}, {date})"
+    sources = ['DerviedCodeProperties.txt']
 
-    return MLTable("kindTbl", 'GraphemeBreakProperty.txt', comment, ml_entries)
+    return MLTable("indicTbl", sources, comment, ml_entries)
 
 def emit_source(f: IO, version: UnicodeVersion, tables: list[MLTable]):
-    sources = [tbl.unicode_source for tbl in tables]
+    sources = itertools.chain.from_iterable(tbl.unicode_sources for tbl in tables)
 
     fprint = functools.partial(print, file=f)
     fprint(f"(* unicode-data.sig")
@@ -339,9 +413,11 @@ def emit_source(f: IO, version: UnicodeVersion, tables: list[MLTable]):
     fprint()
     fprint(f"structure UnicodeData :> UNICODE_DATA = struct")
     fprint(r"""
-  datatype kind
+  datatype grapheme
     = CR | LF | Control | Extend | ZWJ | RegionalIndicator | Prepend
-    | SpacingMark | L | V | T | LV | LVT | Other""")
+    | SpacingMark | ExtendedPictographic | L | V | T | LV | LVT | Other""")
+    fprint()
+    fprint(r"  datatype indic = InCBExtend | InCBConsonant | InCBLinker")
     fprint()
     fprint(r"  datatype width = A | F | H | N | Na | W")
     fprint()
@@ -388,9 +464,10 @@ def main():
     info(f'the newest unicode version is {version}')
 
     grapheme_tbl = grapheme_cluster(version)
+    indic_tbl = indic_conjunct_break(version)
 
     with open(in_srcpath("unicode-data.sml"), "w", encoding='utf-8') as f:
-        emit_source(f, version, [grapheme_tbl])
+        emit_source(f, version, [grapheme_tbl, indic_tbl])
         info(f'File emitted to {in_srcpath("unicode-data.sml")}')
 
 if __name__ == '__main__':
