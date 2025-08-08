@@ -43,6 +43,9 @@ structure Grapheme :> GRAPHEME = struct
   fun grapheme (wc: wchar) : UD.grapheme =
     bisearch (wc, UD.graphemeTbl, UD.Other)
 
+  fun indic (wc: wchar) : UD.indic =
+    bisearch (wc, UD.indicTbl, UD.InCBOther)
+
   fun nthWC (s: t, i: int) : UTF8.wchar option =
     let val get = UTF8.getu Substring.getc
         fun go (ss, i) =
