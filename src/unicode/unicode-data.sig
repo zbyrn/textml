@@ -31,26 +31,25 @@ signature UNICODE_DATA = sig
     = InCBExtend
     | InCBConsonant
     | InCBLinker
-    | InCBOther
+    | InCBOther    (* Default *)
 
   (* See https://www.unicode.org/reports/tr11/ *)
   datatype width
     = A  (* Ambiguous *)
     | F  (* Fullwidth *)
     | H  (* Halfwidth *)
-    | N  (* Neutral   *)
+    | N  (* Neutral (default) *)
     | Na (* Narrow    *)
     | W  (* Wide      *)
 
+  (* Type synonym for a wide char *)
   type wchar = UTF8.wchar
-    (* Type synonym for a wide char *)
 
-  val graphemeTbl : (wchar * wchar * grapheme) vector
-    (* An entry in this vector (left, right, kind) indicates that if a codepoint
-     * c ∈ [left, right] (inclusive) then c has the kind [kind].
-     *
-     * The entries are disjoint and sorted. *)
+  val unicodeVersion : int * int * int
 
-  (* val widthTbl : (wchar * wchar * width) vector *)
+  val grapheme : wchar -> grapheme
 
+  val indic : wchar -> indic
+
+  val eastAsianWidth : wchar -> width
 end

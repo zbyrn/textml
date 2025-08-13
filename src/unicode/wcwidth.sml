@@ -1,9 +1,10 @@
 (* wcwidth.sml
- * Author: Byron Zhong
+ * Author: Byron Zhong(
+ *
+ * DEPRECATED: use Grapheme Clusters instead.
  *
  * Calculate the number of columns occupied by a character.
  * Ported from POSIX's wcwidth (https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c)
- *
  *
  * ORIGINAL LICENSE:
  * Markus Kuhn -- 2007-05-26 (Unicode 5.0)

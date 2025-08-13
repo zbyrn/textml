@@ -15,37 +15,6 @@ structure Grapheme :> GRAPHEME = struct
   structure UD = UnicodeData
   type wchar = UTF8.wchar
 
-  (****************************************************************************)
-  (*                               Clustering                                 *)
-  (****************************************************************************)
-  fun bisearch (wc: wchar, table: (wchar * wchar * 'a) vector, default: 'a) : 'a =
-    let fun go (min, max) =
-          if max >= min then
-            let val mid = (min + max) div 2
-                val (first, last, data) = Vector.sub (table, mid)
-            in  if wc > last then
-                  go (mid + 1, max)
-                else if wc < first then
-                  go (min, mid - 1)
-                else
-                  data
-            end
-          else
-            default
-        val max = Vector.length table
-    in  if wc < #1 (Vector.sub (table, 0))
-           orelse wc > #2 (Vector.sub (table, max)) then
-          default
-        else
-          go (0, max)
-    end
-
-  fun grapheme (wc: wchar) : UD.grapheme =
-    bisearch (wc, UD.graphemeTbl, UD.Other)
-
-  fun indic (wc: wchar) : UD.indic =
-    bisearch (wc, UD.indicTbl, UD.InCBOther)
-
   fun nthWC (s: t, i: int) : UTF8.wchar option =
     let val get = UTF8.getu Substring.getc
         fun go (ss, i) =

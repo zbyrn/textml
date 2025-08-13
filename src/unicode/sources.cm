@@ -1,13 +1,13 @@
-Group
+Library(0.1)
+  structure GraphemeCluster
 is
   $/basis.cm
   $/smlnj-lib.cm
 
   wcwidth.sig
   wcwidth.sml
-
   unicode-data.sig
   unicode-data.sml
-
   grapheme.sig
   grapheme.sml
+  grapheme-cluster.sml

@@ -1,7 +1,7 @@
 (* grapheme.sig
  * Author: Byron Zhong
  *
- * A grapheme, a.k.a a user-perceived character.
+ * A grapheme, a user-perceived character.
  *)
 
 signature GRAPHEME = sig
