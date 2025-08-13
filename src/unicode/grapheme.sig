@@ -1,7 +1,31 @@
 (* grapheme.sig
- * Author: Byron Zhong
  *
- * A grapheme, a user-perceived character.
+ * Author: Byron Zhong (cs.uchicago.edu/~byronzhong)
+ *
+ * Some characters are composed of multiple unicode codepoints. For example,
+ * the emoji "👨🏻‍❤️‍💋‍👨🏼" (Kiss: Man, Man, Light Skin Tone, Medium-Light Skin Tone) is
+ * expressed using a whopping 10 unicode codepoints:
+ *   -- U+1F468: Man (👨)
+ *   -- U+1F3FB: Emoji Modifier Fitzpatrick Type-1-2 (🏻)
+ *   -- U+200D: Zero Width Jointer
+ *   -- U+2764 U+FE0F: Heavy Black Heart (❤️)
+ *   -- U+200D: Zero Width Jointer
+ *   -- U+1F48B: Kiss Mark (💋)
+ *   -- U+200D: Zero Width Jointer
+ *   -- U+1F468: Man (👨)
+ *   -- U+1F3FC: Emoji Modifier Fitzpatrick Type-3 (🏼)
+ * (Note that all codepoints in this emoji take more than a byte. Together, this
+ * emoji takes 36 bytes using UTF-8 encoding.)
+ * When displaying text containing such a character, it is easy to miscalculate
+ * the column offset of the _displayed_ text. For example, for the following
+ * invalid escape character "👨🏻‍❤️‍💋‍👨🏼\l", both MLton and SML/NJ report the error at
+ * column 37, which is wrong at the unicode level and also at the grapheme
+ * level.
+ *
+ * This module clusters the sequence of codepoints that are supposed to be one
+ * "user-perceived character" into one unit, a grapheme. Fortunately, the
+ * Unicode Consortium does publish an efficient clustering algorithm, which is
+ * implemented here (Unicode Standard Annex #29).
  *)
 
 signature GRAPHEME = sig
@@ -9,92 +33,86 @@ signature GRAPHEME = sig
   type t
     (* The type for a grapheme.
      *
-     * Most of the time, a grapheme is the same as a printable char. But Unicode
-     * allows modifiers to be attached to a "core" character to produce a new
-     * glyph. E.g., Variation Selectors in CJK languages, and diacritics in IPA
-     *
      * A value of type t can be thought of as:
      *   type t = { core : wchar, combiningCharacters: wchar list }.
+     * For some types of grapheme, in particular Korean and Indic characters,
+     * the distinction is not as clear.
      *)
 
   exception Malformed of string
     (* A malformed grapheme *)
 
   datatype kind
-    = Printable of int (* a printable character of a given width *)
-    | Other            (* an unprintable character *)
+    = Printable of int (* a normal printable character of a given width *)
+    | Control          (* an unprintable character *)
     | Null             (* U+0000 *)
 
-  val toRaw : t -> UTF8.wchar list
-    (* The raw representation of a grapheme *)
-
-  val core  : t -> UTF8.wchar
-    (* The core part of a grapheme *)
-
-  val comb : t -> UTF8.wchar list
-    (* The combining characters of a grapheme *)
-
-  val fromUTF8  : string -> t
-    (* [fromUTF8 str] returns a grapheme from a UTF8-encoded [str].
-     *
-     * This function checks whether [str] represents a single wchar or a legal
-     * grapheme. It raises [Malformed str] of the string and the byte
-     * position of failure if the validation fails. *)
-
-  val fromUTF8Unchecked : string -> t
-    (* [fromUTF8Unchecked str] returns a grapheme without any validation *)
+  val toUnicode : t -> UTF8.wchar list
+    (* The code points of a grapheme *)
 
   val toUTF8 : t -> string
-    (* Encode a grapheme to a UTF8-encoded string *)
+    (* The UTF8-encoded string of a grapheme *)
+
+  val core  : t -> UTF8.wchar
+    (* The core part of a grapheme. This is a heuristic as the standard does not
+     * define what is a "core" in a grapheme cluster. *)
+
+  val comb : t -> UTF8.wchar list
+    (* The combining characters of a grapheme. This is a heuristic. *)
+
+  val fromUTF8  : string -> t list
+    (* `fromUTF8 str` returns grapheme clusters from a UTF8-encoded `str`. *)
+
+  val fromAscii : char -> t
+    (* Returns a grapheme where the core is `char` *)
+
+  val fromCodePoint : UTF8.wchar -> t
+    (* Returns a grapheme where the core is `wchar` *)
+
+  val fromUnicode : UTF8.wchar list -> t list
+    (* Returns grapheme clusters for a list of unicode codepoints. *)
+
+  val fromSubstring : Substring.substring -> t list
+    (* Returns grapheme clusters for a substring. *)
 
   val zero : t
     (* U+0000 *)
 
-  val kindOf : t -> kind
+  val kind : t -> kind
     (* The kind of a grapheme *)
-
-  val kindOfC : UTF8.wchar -> kind
-    (* The kind of a unicode character *)
-
-  val isPrintable : UTF8.wchar -> bool
-    (* Return true iff a character is a printable character *)
-
-  val isPrintableCore : UTF8.wchar -> bool
-    (* Return true iff a character is printable and its width is not zero *)
-
-  val isCombiningChar : UTF8.wchar -> bool
-    (* Return true iff a character is a combining character *)
 
   val length : t -> int
     (* Returns the number of characters *)
 
   val width : t -> int
-    (* Returns the width *)
+    (* Returns the display width *)
 
   val nth : t * int -> UTF8.wchar
-    (* [nth c i] returns the i-th character of c. Throws Subscript if out of
+    (* `nth (c, i)` returns the i-th character of c. Throws Subscript if out of
      * range. *)
 
   val get : t * int -> UTF8.wchar option
-    (* [nth c i] returns the i-th character of c if within range. *)
+    (* `nth (c, i)` returns the i-th character of c if within range. *)
 
   val append : t * UTF8.wchar -> t
-    (* [append c m] appends the combining character [m] to [c]. If [m] is not a
-     * combining character, it throws [Malformed (c ^ m)]. *)
+    (* `append c m` appends the combining character `m` to `c`. If append `m`
+     * causes the grapheme cluster to break up, it throws `Malformed (c ^ m)`.*)
 
   val combine : t * UTF8.wchar -> t option
-    (* [combine c m] tries to append [m] to [c] and returns SOME of combined
-     * char if [m] is a combining mark. *)
+    (* `combine c m` tries to append `m` to `c` and returns SOME of combined
+     * char if `m` can be combined. *)
 
-  val tryAppend : t * UTF8.wchar -> t
-    (* [tryAppend c m] appends [m] to [c]. If [m] is not a combining character,
-     * [c] is returned. *)
+  val equal : t * t -> bool
+    (* Check if the grapheme clusters are equal *)
 
-  val compareRaw : t * t -> order
-    (* Compares the raw representations of characters *)
+  val equalCore : t * t -> bool
+    (* Check if the core components are equal *)
+
+  val compare : t * t -> order
+    (* Compares the grapheme clusters lexically *)
 
   val compareCore : t * t -> order
-    (* Compares the core compoenents *)
+    (* Compares the core components lexically *)
 
   val all : (UTF8.wchar -> bool) -> t -> bool
     (* Returns true iff all characters satisfy the predicate *)
@@ -105,9 +123,4 @@ signature GRAPHEME = sig
   val app : (UTF8.wchar -> unit) -> t -> unit
     (* Applies the function *)
 
-  val fromCharUnchecked : char -> t
-    (* Returns a grapheme where the core is [char] *)
-
-  val fromWCharUnchecked : UTF8.wchar -> t
-    (* Returns a grapheme where the core is [wchar] *)
 end

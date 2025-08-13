@@ -1,5 +1,5 @@
-Library(0.1)
-  structure GraphemeCluster
+Library(0.1.0)
+  structure Grapheme
 is
   $/basis.cm
   $/smlnj-lib.cm
@@ -10,4 +10,3 @@ is
   unicode-data.sml
   grapheme.sig
   grapheme.sml
-  grapheme-cluster.sml
