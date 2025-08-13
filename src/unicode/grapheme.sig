@@ -63,6 +63,9 @@ signature GRAPHEME = sig
   val fromUTF8  : string -> t list
     (* `fromUTF8 str` returns grapheme clusters from a UTF8-encoded `str`. *)
 
+  val fromUTF8' : string -> t
+    (* `fromUTF8' str` asserts that there is only one grapheme in the string *)
+
   val fromAscii : char -> t
     (* Returns a grapheme where the core is `char` *)
 

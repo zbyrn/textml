@@ -52,4 +52,6 @@ signature UNICODE_DATA = sig
   val indic : wchar -> indic
 
   val eastAsianWidth : wchar -> width
+
+  val textStyleEmoji : wchar -> bool
 end

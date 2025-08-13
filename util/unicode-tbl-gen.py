@@ -39,6 +39,7 @@ URL_EMOJI_CATEGORY = 'https://unicode.org/Public/{version}/ucd/emoji/emoji-varia
 URL_EMOJI_ZWJ      = 'https://unicode.org/Public/emoji/{version}/emoji-zwj-sequences.txt'
 URL_DERIVED_CORE   = 'https://www.unicode.org/Public/{version}/ucd/DerivedCoreProperties.txt'
 URL_EMOJI_DATA     = 'https://www.unicode.org/Public/{version}/ucd/emoji/emoji-data.txt'
+URL_EMOJI_SEQUENCE = 'https://www.unicode.org/Public/{version}/ucd/emoji/emoji-variation-sequences.txt'
 
 LOGGER = logging.getLogger(os.path.basename(__file__))
 def info(msg, *arg, **kwargs):
@@ -428,6 +429,52 @@ def east_asian_width(version: str) -> MLTable:
 
     return MLTable("eastAsianWidthTbl", sources, comment, ml_entries)
 
+def emoji_variation_sequences(version: str) -> MLTable:
+    date = None
+    ml_entries: list[MLTableEntry] = []
+
+    url = URL_EMOJI_SEQUENCE.format(version=version)
+    filepath = in_datapath('emoji-variation-sequences.txt')
+    fetchurl(url, filepath)
+    with open(filepath, encoding='utf-8') as f:
+        # do some custom parsing for this
+        # Format:
+        # 0023 FE0E  ; text style;  # (1.1) NUMBER SIGN
+        seen = set() # there are duplicate codepoints
+        for line in f:
+            data, _, comment = line.partition('#')
+            if not data.strip():
+                if "Date" in comment and date is None:
+                    date = comment.strip()
+                    debug(f"Date assigned {date}")
+                continue
+
+            code_points, _, _ = data.partition(';')
+            emoji, _ = code_points.split()
+            emoji = int(emoji, base=16)
+            name  = "".join(c for c in comment.strip() if c.isalpha() or
+                            c.isspace())
+
+            if emoji not in seen:
+                debug(f"Adding {emoji} {name}")
+                seen.add(emoji)
+                ml_entries.append(MLTableEntry(
+                    code_range=(emoji, emoji),
+                    name_range=(name, name),
+                    property="true"
+                ))
+
+    ml_entries.sort()
+    MLTableEntry.verify(ml_entries)
+    ml_entries = MLTableEntry.fuse(ml_entries)
+    MLTableEntry.verify(ml_entries)
+
+    comment = f"{url} (Unicode version: {version}, {date})"
+    sources = ["emoji-variation-sequences.txt"]
+
+    return MLTable("emojiTextPresentationTbl", sources, comment, ml_entries)
+
+
 def emit_source(f: IO, version: UnicodeVersion, tables: list[MLTable]):
     sources = itertools.chain.from_iterable(tbl.unicode_sources for tbl in tables)
 
@@ -492,6 +539,9 @@ r"""
 
   fun eastAsianWidth (wc: wchar) : width =
     bisearch (wc, eastAsianWidthTbl, N)
+
+  fun textStyleEmoji (wc: wchar) : bool =
+    bisearch (wc, emojiTextPresentationTbl, false)
 """)
     fprint(f"end")
 
@@ -533,9 +583,10 @@ def main():
     grapheme_tbl = grapheme_cluster(version)
     indic_tbl = indic_conjunct_break(version)
     width_tbl = east_asian_width(version)
+    emoji_tbl = emoji_variation_sequences(version)
 
     with open(in_srcpath("unicode-data.sml"), "w", encoding='utf-8') as f:
-        emit_source(f, version, [grapheme_tbl, indic_tbl, width_tbl])
+        emit_source(f, version, [grapheme_tbl, indic_tbl, width_tbl, emoji_tbl])
         info(f'File emitted to {in_srcpath("unicode-data.sml")}')
 
 if __name__ == '__main__':
