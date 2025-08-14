@@ -27,6 +27,11 @@
 *.idb
 *.pdb
 
+
+# MLton
+*.du
+*.ud
+
 ## Project specific
 data/
 src/unicode-data.sml

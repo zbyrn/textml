@@ -1,0 +1,24 @@
+
+local
+  $(SML_LIB)/basis/basis.mlb
+  $(SML_LIB)/smlnj-lib/Util/smlnj-lib.mlb
+
+  ann
+    "allowVectorExps true"
+    "allowOrPats true"
+  in
+    mlton-patch.sml
+    wcwidth.sig
+    wcwidth.sml
+    unicode-data.sig
+    unicode-data.sml
+    grapheme.sig
+    grapheme.sml
+  end
+in
+  signature WCWIDTH
+  structure WcWidth
+
+  signature GRAPHEME
+  structure Grapheme
+end
