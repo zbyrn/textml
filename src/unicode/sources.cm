@@ -1,4 +1,8 @@
 Library(0.1.0)
+  signature WCWIDTH
+  structure WcWidth
+
+  signature GRAPHEME
   structure Grapheme
 is
   $/basis.cm

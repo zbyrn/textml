@@ -204,13 +204,7 @@ end (* structure Cluster *)
 (******************************************************************************)
 (* Here is a second piece of the puzzle. How many columns does one grapheme take
  * when displayed? Using a monospace font, there are only three possibilities:
- * 0, 1, or 2.
- *
- * We use the following rules in decreasing precedence:
- *   1. CR LF or CRLF graphemes have width of 1
- *   2. Control-sequence graphemes have width of 0
- *   3.
- *)
+ * 0, 1, or 2. *)
 
 structure Width :> sig
 
@@ -270,19 +264,19 @@ end = struct
                else
                  Other (c, chars)
 
-  val triage = fn c =>
-   let val t = triage c
-   in
-    print (
-       case t
-         of CRLF => "CRLF\n"
-          | Emoji _ => "Emoji\n"
-          | TextEmoji _ => "TextEmoji\n"
-          | Quote _ => "Quote\n"
-          | Control => "Control\n"
-          | Other _ => "Other\n");
-    t
-   end
+  (* val triage = fn c => *)
+  (*  let val t = triage c *)
+  (*  in *)
+  (*   print ( *)
+  (*      case t *)
+  (*        of CRLF => "CRLF\n" *)
+  (*         | Emoji _ => "Emoji\n" *)
+  (*         | TextEmoji _ => "TextEmoji\n" *)
+  (*         | Quote _ => "Quote\n" *)
+  (*         | Control => "Control\n" *)
+  (*         | Other _ => "Other\n"); *)
+  (*   t *)
+  (*  end *)
 
   fun eastAsian (c, neutralWidth) =
     case UD.eastAsianWidth c
@@ -297,14 +291,16 @@ end = struct
           (case chars
              of [] => eastAsian (c, 1)
               | 0wxFE0F :: _ => 2
-              | _ => eastAsian (c, 1))
+              | 0wxFE0E :: _ => eastAsian (c, 1)
+              | _ :: _ => 2)
         else
           eastAsian (c, 2)
     | decide (TextEmoji (c, chars)) =
         (case chars
            of [] => eastAsian (c, 1)
             | 0wxFE0F :: _ => 2
-            | _ => eastAsian (c, 1))
+            | 0wxFE0E :: _ => eastAsian (c, 1)
+            | _ :: _ => eastAsian (c, 2))
     | decide (Quote (_, chars)) =
         (case chars
            of 0wxFE01 :: _ => 2
@@ -326,7 +322,7 @@ structure Grapheme :> GRAPHEME = struct
   type t = grapheme
 
   (* A malformed grapheme *)
-  exception Malformed of string
+  exception Malformed
 
   (* The composition of a grapheme *)
   datatype kind
@@ -362,6 +358,12 @@ structure Grapheme :> GRAPHEME = struct
 
   val width = Width.width
 
+  fun totalWidth (graphemes: t list) : int =
+    let fun sum ([], total) = total
+          | sum (g :: gs, total) = sum (gs, width g + total)
+    in  sum (graphemes, 0)
+    end
+
   val get = nthWC
 
   fun nth (c, i) =
@@ -376,30 +378,38 @@ structure Grapheme :> GRAPHEME = struct
 
   fun combine (c, mark) = SOME (c ^ UTF8.encode mark)
 
-  val fromUnicode = Cluster.cluster
+  val parseUnicode = Cluster.cluster
 
-  val fromUTF8 = fromUnicode o UTF8.explode
+  val parseUTF8 = parseUnicode o UTF8.explode
 
-  fun fromUTF8' s =
-    case fromUTF8 s
+  val parseSubstring = parseUnicode o wcharsFromSubstring
+
+  fun fromUnicode chars =
+    case parseUnicode chars
       of [clus] => clus
-       | _ => raise Malformed s
+       | _ => raise Malformed
+
+  fun fromUTF8 s =
+    case parseUTF8 s
+      of [clus] => clus
+       | _ => raise Malformed
+
+  fun fromSubstring s =
+    case parseSubstring s
+      of [clus] => clus
+       | _ => raise Malformed
 
   val fromCodePoint = UTF8.encode
 
   val fromAscii = fromCodePoint o UTF8.fromAscii
 
-  val fromSubstring = fromUnicode o wcharsFromSubstring
-
   val toUTF8 = Fn.id
 
   val compare = String.compare
 
-  fun compareCore (c1, c2) =
-    let val core1 = core c1
-        val core2 = core c2
-    in  Word.compare (core1, core2)
-    end
+  val unicodeWidth = totalWidth o parseUnicode
+  val stringWidth = totalWidth o parseUTF8
+  val substringWidth = totalWidth o parseSubstring
 
   val all = UTF8.all
   val exists = UTF8.exists
@@ -408,7 +418,6 @@ structure Grapheme :> GRAPHEME = struct
   val fromWCharUnchecked = UTF8.encode
 
   val equal = (op= : string * string -> bool)
-  fun equalCore (s1, s2) = core s1 = core s2
 
 end
 

@@ -39,7 +39,7 @@ signature GRAPHEME = sig
      * the distinction is not as clear.
      *)
 
-  exception Malformed of string
+  exception Malformed
     (* A malformed grapheme *)
 
   datatype kind
@@ -53,17 +53,23 @@ signature GRAPHEME = sig
   val toUTF8 : t -> string
     (* The UTF8-encoded string of a grapheme *)
 
-  val core  : t -> UTF8.wchar
+  val core : t -> UTF8.wchar
     (* The core part of a grapheme. This is a heuristic as the standard does not
      * define what is a "core" in a grapheme cluster. *)
 
   val comb : t -> UTF8.wchar list
     (* The combining characters of a grapheme. This is a heuristic. *)
 
-  val fromUTF8  : string -> t list
-    (* `fromUTF8 str` returns grapheme clusters from a UTF8-encoded `str`. *)
+  val parseUTF8 : string -> t list
+    (* `parseUTF8 str` returns grapheme clusters from a UTF8-encoded `str`. *)
 
-  val fromUTF8' : string -> t
+  val parseUnicode : UTF8.wchar list -> t list
+    (* Returns grapheme clusters for a list of unicode codepoints. *)
+
+  val parseSubstring : Substring.substring -> t list
+    (* Returns grapheme clusters for a substring. *)
+
+  val fromUTF8 : string -> t
     (* `fromUTF8' str` asserts that there is only one grapheme in the string *)
 
   val fromAscii : char -> t
@@ -72,11 +78,13 @@ signature GRAPHEME = sig
   val fromCodePoint : UTF8.wchar -> t
     (* Returns a grapheme where the core is `wchar` *)
 
-  val fromUnicode : UTF8.wchar list -> t list
-    (* Returns grapheme clusters for a list of unicode codepoints. *)
+  val fromUnicode : UTF8.wchar list -> t
+    (* Returns a grapheme cluster for a list of unicode codepoints. If the
+     * supplied codepoints form more than one clusters, throws `Malformed` *)
 
-  val fromSubstring : Substring.substring -> t list
-    (* Returns grapheme clusters for a substring. *)
+  val fromSubstring : Substring.substring -> t
+    (* Returns a grapheme cluster for a substring. Throws `Malformed` if there
+     * are more than one grapheme *)
 
   val zero : t
     (* U+0000 *)
@@ -90,6 +98,15 @@ signature GRAPHEME = sig
   val width : t -> int
     (* Returns the display width *)
 
+  val stringWidth : string -> int
+    (* Returns total display width of a string *)
+
+  val substringWidth : Substring.substring -> int
+    (* Returns total display width of a substring *)
+
+  val unicodeWidth : UTF8.wchar list -> int
+    (* Returns total display width of a list of Unicode code points *)
+
   val nth : t * int -> UTF8.wchar
     (* `nth (c, i)` returns the i-th character of c. Throws Subscript if out of
      * range. *)
@@ -98,24 +115,18 @@ signature GRAPHEME = sig
     (* `nth (c, i)` returns the i-th character of c if within range. *)
 
   val append : t * UTF8.wchar -> t
-    (* `append c m` appends the combining character `m` to `c`. If append `m`
-     * causes the grapheme cluster to break up, it throws `Malformed (c ^ m)`.*)
+    (* `append (c, m)` appends the combining character `m` to `c`. If append `m`
+     * causes the grapheme cluster to break up, it throws `Malformed`.*)
 
   val combine : t * UTF8.wchar -> t option
-    (* `combine c m` tries to append `m` to `c` and returns SOME of combined
+    (* `combine (c, m)` tries to append `m` to `c` and returns SOME of combined
      * char if `m` can be combined. *)
 
   val equal : t * t -> bool
     (* Check if the grapheme clusters are equal *)
 
-  val equalCore : t * t -> bool
-    (* Check if the core components are equal *)
-
   val compare : t * t -> order
     (* Compares the grapheme clusters lexically *)
-
-  val compareCore : t * t -> order
-    (* Compares the core components lexically *)
 
   val all : (UTF8.wchar -> bool) -> t -> bool
     (* Returns true iff all characters satisfy the predicate *)
