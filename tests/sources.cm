@@ -1,0 +1,11 @@
+Group
+is
+  $/basis.cm
+  $/smlnj-lib.cm
+
+  ../src/unicode/sources.cm
+
+  test.sig
+  grapheme-break-test.sml
+  emoji-test.sml
+  main.sml

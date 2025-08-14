@@ -1,0 +1,14 @@
+$(SML_LIB)/basis/basis.mlb
+$(SML_LIB)/smlnj-lib/Util/smlnj-lib.mlb
+
+../src/unicode/sources.mlb
+
+ann
+  "allowExtendedTextConsts true"
+in
+  test.sig
+  grapheme-break-test.sml
+  emoji-test.sml
+  main.sml
+  mlton-main.sml
+end
