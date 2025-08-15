@@ -24,7 +24,6 @@ PATH_DATA = os.path.join(PATH_UP, "data")
 PATH_TESTS = os.path.join(PATH_UP, "tests")
 PATH_SRC = os.path.join(PATH_UP, "src", "unicode")
 THIS_FILE = (
-    'textual/' +
     Path(__file__).resolve().relative_to(Path(PATH_UP).resolve()).as_posix()
 )
 
